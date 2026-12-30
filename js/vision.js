@@ -112,9 +112,10 @@
     if (r.seen === 0 && hidden && lastLook - hidden > 1200 && !Vision.waiting()) Vision.on.nothing();
     hidden = 0;
     if (r.moved > 1.2) { pose = r.h; region(); seen = prev = null; }
-    const ev = tracker.observe({ tips: r.tips, single: r.single, seen: r.seen, gone: r.gone, room: Vision.on.room() });
+    const ev = tracker.observe({ tips: r.tips, single: r.single, seen: r.seen, gone: r.gone, back: r.back, room: Vision.on.room() });
     const darts = ev.filter(e => e.t === 'dart'), took = darts.length > 0, out = ev.find(e => e.t === 'pulled');
     for (const e of darts) e.pic = closeUp(r.h, e);
+    keep(r, ev);
     if (took) Vision.on.darts(darts);
     if (out) Vision.on.pulled(out.closed);
     const pending = tracker.maybe.length > 0 || (r.seen === 0 && (tracker.known.length > 0 || tracker.waitEmpty)); // once "pulled" is out, the empty board is the new reference
@@ -122,6 +123,16 @@
     if (!pending) { tracker.accepted(); worker.postMessage({ type: 'accept', empty: r.seen === 0 }); }
     again = pending || took;
     state(tracker.waitEmpty ? 'pull' : 'ok');
+  }
+  /* The last pictures that mattered stay in memory, so that the player can hand them on when something was read wrongly. */
+  const shots = [];
+  function keep(r, ev) {
+    if (!ev.length && !r.tips.length && !tracker.maybe.length) return;
+    const k = Math.min(1, 1280 / Math.max(full.width, full.height)), c = document.createElement('canvas'); c.width = Math.round(full.width * k); c.height = Math.round(full.height * k);
+    c.getContext('2d').drawImage(full, 0, 0, c.width, c.height);
+    const e = { at: Date.now(), h: r.h, seen: r.seen, gone: r.gone, tips: r.tips, single: r.single, ev: ev.map(q => ({ t: q.t, x: q.x, y: q.y, p: q.p })) };
+    shots.push(e); if (shots.length > 40) shots.shift();
+    c.toBlob(b => { e.jpg = b; }, 'image/jpeg', 0.85);
   }
   const state = k => Vision.on.state && Vision.on.state(k);
 
@@ -149,7 +160,7 @@
   function stop() { on = false; run++; clearInterval(loop); busy = false; }
 
   const Vision = {
-    on: { room: () => 0 }, load, open, close, locate, refine, start, stop,
+    on: { room: () => 0 }, shots, load, open, close, locate, refine, start, stop,
     setPose(h) { pose = h; }, get pose() { return pose; }, get running() { return on; }, get live() { return !!stream; }, get track() { return stream && stream.getVideoTracks()[0]; },
     waiting: () => tracker.known.length > 0 || tracker.waitEmpty,
     closedByHand() { if (tracker.known.length) { tracker.awaitPull(); again = true; state('pull'); } },

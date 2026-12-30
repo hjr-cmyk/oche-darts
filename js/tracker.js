@@ -9,7 +9,7 @@
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   class Tracker {
-    constructor(o) { this.o = Object.assign({ same: 12, sure: 0.75, min: 0.25, second: 0.6, pullLooks: 2, pullLooksOne: 3 }, o); this.reset(); }
+    constructor(o) { this.o = Object.assign({ same: 12, sure: 0.75, min: 0.25, second: 0.6, clear: 0.6, back: 0.15, pullLooks: 2, pullLooksOne: 3 }, o); this.reset(); }
     /* A new visit starts on an empty board. */
     reset() { this.absorb = false; this.known = []; this.maybe = []; this.empty = 0; this.waitEmpty = false; }
     /* The visit was closed by hand while darts are still in the board: ignore everything until it is empty. */
@@ -65,8 +65,8 @@
         this.absorb = false; this.maybe = [];
         if (all || !now.length) return out;
       }
-      const next = [];
-      const fresh = this.fuse(look).filter(t => (look.seen >= this.known.length || t.p >= 0.6) // fewer darts than before: somebody is pulling, a faint tip is no throw
+      const next = [], left = (look.back || []).some(g => g.p >= o.back && this.known.some(k => !k.fresh && dist(k, g) < 14));
+      const fresh = this.fuse(look).filter(t => (look.seen >= this.known.length || t.p >= o.clear || !left) // a known dart is gone: somebody is pulling, a faint tip is no throw
         && !this.known.some(k => dist(k, t) < (k.fresh ? 8 : t.p < 0.6 ? 4 : 0)));
       for (const t of fresh) {
         if (out.length >= look.room) break;

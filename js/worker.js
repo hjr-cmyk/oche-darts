@@ -129,7 +129,7 @@ async function infer(m) {
 /* Net on a view of the frame. Keypoints come back in frame coordinates (0..1) and in board mm. */
 let viewBuf = null;
 async function viewNet(frame, toFrame, h) {
-  viewBuf = Warp.sample(frame, toFrame, SIZE, SIZE, viewBuf);
+  viewBuf = Warp.daylight(Warp.sample(frame, toFrame, SIZE, SIZE, viewBuf), SIZE, SIZE);
   const d = decode(await run(viewBuf));
   for (const k of [...d.board, ...d.tips]) {
     const f = Board.project(toFrame, k.x, k.y); k.x = f[0]; k.y = f[1];
@@ -248,12 +248,12 @@ async function refine(m) {
 const tipsOnBoard = tips => tips.filter(t => t.p > 0.5 && Math.hypot(t.mx, t.my) < 215).map(t => ({ x: t.mx, y: t.my, p: t.p }));
 
 /* ---- darts by comparison ----
-   One fixed upright view per camera pose, 512 px wide. The network sees its inner 416 px (the board)
+   One fixed view per camera pose, 512 px wide, turned so that the camera stands on the right. The network sees its inner 416 px (the board)
    of both pictures, blue-green-red as in training, first the new picture, then the old one. */
 const V = 512, C = 416, M = (V - C) / 2;
 let prep = null, view = null, ref = null, empty = null, last = null, pose = null, ahead = null, checked = 0;
 function shot(frame, h) {
-  const px = Warp.sample(frame, Warp.mul(Board.invert(h), view), V, V), out = new Float32Array(C * C * 3);
+  const px = Warp.daylight(Warp.sample(frame, Warp.mul(Board.invert(h), view), V, V), V, V), out = new Float32Array(C * C * 3);
   for (let y = 0, o = 0; y < C; y++) for (let x = 0, i = ((y + M) * V + M) * 4; x < C; x++, i += 4, o += 3) { out[o] = px[i + 2] / 255; out[o + 1] = px[i + 1] / 255; out[o + 2] = px[i] / 255; }
   return out;
 }
@@ -286,7 +286,7 @@ const changed = (a, b) => { let n = 0, k = 0; for (let i = 1; i < a.length; i +=
 /* Start of scoring with a confirmed pose. */
 async function begin(m) {
   pose = m.h; ref = empty = last = ahead = null; checked = 0;
-  view = Warp.uprightView(pose, m.width, m.height);
+  view = Warp.cameraRight(pose, Warp.uprightView(pose, m.width, m.height), m.width, m.height);
   // The board was seen empty while aiming: a dart thrown right after "start" is then a new dart, not the background.
   if (prep && performance.now() - prep.at < 60000 && shift(prep.h, pose) < 30) ref = empty = shot(prep.frame, prep.h);
   prep = null;
@@ -324,7 +324,8 @@ async function look(m) {
     // Neither the big network nor the comparison with the empty board sees a dart: the board is empty.
     if (m.occupied && empty && !single.length) { res.seen = (await added(last, empty, 0.3)).length; if (!res.seen) res.tips = []; }
     else if (hit) res.seen = Math.max(1, res.seen);
-    if (m.occupied && hit && res.seen) for (const g of await added(ref, last, 0.4)) { // a dart left its place: pushed aside by the new one, or pulled
+    if (m.occupied && hit && res.seen) for (const g of res.back = await added(ref, last, 0.1)) { // a dart left its place: pushed aside by the new one, or pulled
+      if (g.p < 0.4) continue;
       const k = res.tips.findIndex(q => Math.hypot(q.x - g.x, q.y - g.y) < 14);
       if (k >= 0) res.tips.splice(k, 1); else res.gone++;
     }

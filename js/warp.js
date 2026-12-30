@@ -26,6 +26,22 @@
     return { inv, px, c, rot: Math.atan2(u[0] - c[0], -(u[1] - c[1])) };
   }
 
+  /* Where the camera stands, as an angle in the view's own picture (0 = right, clockwise). The near side of the board looks bigger. */
+  function cameraAngle(h, view, W, H) {
+    const inv = Board.invert(h), px = (x, y) => { const q = Board.project(inv, x, y); return [q[0] * W, q[1] * H]; };
+    const jac = (x, y) => { const a = px(x + 1, y), b = px(x - 1, y), c = px(x, y + 1), d = px(x, y - 1); return [(a[0] - b[0]) / 2, (c[0] - d[0]) / 2, (a[1] - b[1]) / 2, (c[1] - d[1]) / 2]; };
+    const [a, b, c, d] = jac(0, 0), t = 0.5 * Math.atan2(2 * (a * b + c * d), a * a + c * c - b * b - d * d) + Math.PI / 2; // the foreshortened direction
+    let x = 60 * Math.cos(t), y = 60 * Math.sin(t); const size = j => Math.abs(j[0] * j[3] - j[1] * j[2]);
+    if (size(jac(x * 1.6, y * 1.6)) < size(jac(-x * 1.6, -y * 1.6))) { x = -x; y = -y; }
+    const back = Board.invert(view), p = Board.project(back, x, y), o = Board.project(back, 0, 0);
+    return Math.atan2(p[1] - o[1], p[0] - o[0]);
+  }
+  /* The same view, turned so that the camera stands on the right: the tip is then always the right end of a dart. */
+  function cameraRight(h, view, W, H) {
+    const t = cameraAngle(h, view, W, H), c = Math.cos(t), s = Math.sin(t);
+    return mul(view, [c, -s, 0.5 - 0.5 * c + 0.5 * s, s, c, 0.5 - 0.5 * s - 0.5 * c, 0, 0, 1]);
+  }
+
   /* A view is a homography from the output square (0..1) to board mm: upright, centred on the bull and
      blended halfway between the camera's perspective and a straight frontal look. */
   function uprightView(h, W, H, mix, R) {
@@ -59,6 +75,22 @@
     return out;
   }
 
+  /* Exposure and white balance of a view, in place: a living room at night becomes as bright and neutral as the pictures
+     the networks learned from. Measured per colour on the board itself; bright pictures stay as they are. */
+  function daylight(px, w, hgt) {
+    const H = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)], cx = w / 2, cy = hgt / 2, R = Math.min(w, hgt) * 0.36; let n = 0;
+    for (let y = 0; y < hgt; y += 3) for (let x = 0; x < w; x += 3) { if ((x - cx) ** 2 + (y - cy) ** 2 > R * R) continue; const i = (y * w + x) * 4; H[0][px[i]]++; H[1][px[i + 1]]++; H[2][px[i + 2]]++; n++; }
+    const at = (h, q) => { let s = 0, v = 0; while (v < 255 && (s += h[v]) < n * q) v++; return v; };
+    const lo = H.map(h => at(h, 0.02)), hi = H.map(h => at(h, 0.93)), goal = [222, 208, 186], T = [];
+    for (let c = 0; c < 3; c++) {
+      const k = Math.max(1, Math.min(6, (goal[c] - 14) / Math.max(12, hi[c] - lo[c]))), base = k > 1 ? Math.max(0, lo[c] - 14 / k) : 0, t = new Uint8ClampedArray(256);
+      for (let v = 0; v < 256; v++) t[v] = (v - base) * k;
+      T.push(t);
+    }
+    for (let i = 0; i < px.length; i += 4) { px[i] = T[0][px[i]]; px[i + 1] = T[1][px[i + 1]]; px[i + 2] = T[2][px[i + 2]]; }
+    return px;
+  }
+
   /* Colour check. +1: black/cream and red/green sit where they should; -1: one sector off. */
   function parity(frame, h) {
     const inv = Board.invert(h), W = frame.width, H = frame.height, d = frame.data;
@@ -84,7 +116,7 @@
     return mul([c, s, 0, -s, c, 0, 0, 0, 1], h);
   }
 
-  const Warp = { mul, norm, quad, pose, uprightView, sample, parity, rotate };
+  const Warp = { daylight, cameraAngle, cameraRight, mul, norm, quad, pose, uprightView, sample, parity, rotate };
   root.Warp = Warp;
   if (typeof module !== 'undefined') module.exports = Warp;
 })(typeof self !== 'undefined' ? self : globalThis);

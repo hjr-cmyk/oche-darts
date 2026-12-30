@@ -316,8 +316,17 @@
     if (!late() && s.visit && s.visit.locked) closeSoon(); });
 
   /* menu */
-  $('menuBtn').onclick = () => { clearTimeout(timer); bar(false); $('menuLast').hidden = !lastVisit(); $('menuCam').textContent = cam ? 'Kamera neu ausrichten' : 'Kamera einschalten'; $('menu').showModal(); };
+  $('menuBtn').onclick = () => { clearTimeout(timer); bar(false); $('menuLast').hidden = !lastVisit(); $('menuShots').hidden = !Vision.shots.length; $('menuCam').textContent = cam ? 'Kamera neu ausrichten' : 'Kamera einschalten'; $('menu').showModal(); };
   $('menuLast').onclick = () => { $('menu').close(); openLast(); };
+  /* One text file with the last camera pictures and what was read in them. No names. It leaves the phone only by the player's own hand. */
+  $('menuShots').onclick = async () => {
+    const b64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+    const out = []; for (const q of Vision.shots) if (q.jpg) out.push(Object.assign({}, q, { jpg: await b64(q.jpg) }));
+    const file = new File([JSON.stringify({ app: 2, agent: navigator.userAgent, facing: store.opts.facing, backend: Vision.backend, log: store.match.log, shots: out })], `oche-kamerabilder-${Date.now()}.txt`, { type: 'text/plain' });
+    $('menu').close();
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    const a = el('a', { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  };
   $('menuClose').onclick = () => $('menu').close();
   $('menuCam').onclick = () => { $('menu').close(); openCamera(); };
   $('menuQuit').onclick = () => { $('menu').close(); stopCam(); drawSetup(); show('setup'); };
