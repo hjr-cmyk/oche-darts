@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Oche Darts 501 und 301</title>
+<meta name="claude:search" content="Dart-Zähler für 501 und 301 mit Kameraerkennung im Browser. Spielernamen eingeben, Handy auf die Scheibe richten, werfen: Die App erkennt jeden Pfeil, zählt, sagt an und wechselt den Spieler, sobald die Pfeile gezogen sind. Ganzflächige Farben der Dartscheibe zeigen, wer dran ist. Auch ohne Kamera als Dart-Scoreboard nutzbar.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#16130f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script>/* added by script so that a slow network never holds up the scoreboard */document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@600;700;800&family=Saira:wght@400;500;600;700&display=swap' }));</script>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<main id="setup" class="screen">
+  <div class="hero" aria-hidden="true"><svg id="heroBoard" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice"></svg></div>
+  <div class="form">
+    <h1>Oche Darts</h1>
+    <button id="resume" class="resume" hidden><span id="resumeText"></span><b>Weiterspielen</b></button>
+    <div class="seg big" id="segStart" role="radiogroup" aria-label="Spiel"></div>
+    <section aria-labelledby="lblPlayers">
+      <h2 id="lblPlayers">Wer spielt?</h2>
+      <ol id="players"></ol>
+      <div class="line"><button id="addPlayer" class="quiet" type="button">Spieler hinzufügen</button><button id="mix" class="quiet" type="button">Auslosen</button></div>
+      <div id="known" class="chips" aria-label="Zuletzt dabei"></div>
+    </section>
+    <details id="rules">
+      <summary><span>Regeln</span><b id="rulesText"></b></summary>
+      <label>Beenden mit</label><div class="seg" id="segOut" role="radiogroup" aria-label="Beenden mit"></div>
+      <label>Gewonnene Legs zum Sieg</label><div class="seg" id="segLegs" role="radiogroup" aria-label="Gewonnene Legs zum Sieg"></div>
+      <label>Ansage</label><div class="seg" id="segVoice" role="radiogroup" aria-label="Ansage"></div>
+    </details>
+    <div class="go">
+      <button id="startCam" class="primary" type="button">Mit Kamera spielen</button>
+      <button id="startMan" class="second" type="button">Ohne Kamera spielen</button>
+    </div>
+    <p class="foot"><button id="openAbout" class="link" type="button">So klappt die Kamera, Datenschutz und Lizenzen</button></p>
+  </div>
+</main>
+
+<main id="camera" class="screen" hidden>
+  <header><button id="camBack" class="link" type="button">Zurück</button><button id="camSwap" class="link" type="button"></button></header>
+  <div class="view" id="view">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <canvas id="loupe" width="132" height="132" hidden></canvas>
+    <div class="intro" id="camIntro">
+      <svg id="placeArt" viewBox="0 0 320 190" aria-hidden="true"></svg>
+      <h2>Handy zur Scheibe drehen</h2>
+      <p>Schräg neben die Flugbahn, 60 bis 120 cm vor die Scheibe. Fest aufstellen, gutes Licht, ganze Scheibe im Bild.</p>
+      <div class="seg" id="segFacing" role="radiogroup" aria-label="Kamera"></div>
+      <p id="facingText"></p>
+      <button id="camOn" class="primary" type="button">Kamera einschalten</button>
+      <p id="camNote" class="note"></p>
+    </div>
+  </div>
+  <div class="panel">
+    <p id="camState" role="status" aria-live="polite"></p>
+    <div id="camAdjust" hidden>
+      <button id="rotL" class="second" type="button">20 weiter links</button>
+      <button id="rotR" class="second" type="button">20 weiter rechts</button>
+      <button id="byHand" class="second" type="button">Von Hand ausrichten</button>
+    </div>
+    <div id="zoomRow" hidden><label for="zoom">Zoom</label><input id="zoom" type="range"></div>
+    <button id="camGo" class="primary" type="button" disabled>Spiel starten</button>
+    <button id="camSkip" class="quiet" type="button">Ohne Kamera weiter</button>
+  </div>
+</main>
+
+<main id="game" class="screen" hidden>
+  <header>
+    <button id="menuBtn" class="link" type="button">Menü</button>
+    <button id="camChip" class="chip" type="button"><i></i><span id="camChipText"></span></button>
+  </header>
+  <section class="score" id="score" aria-live="off">
+    <p class="who"><b id="who"></b><span id="legsNow"></span></p>
+    <p class="rest" id="rest"></p>
+    <p class="route" id="route" role="status" aria-live="polite"></p>
+  </section>
+  <section class="visit" aria-label="Aufnahme">
+    <div id="slots"></div>
+    <p class="sum"><span id="sumLabel">Aufnahme</span><b id="sum"></b></p>
+  </section>
+  <section class="stage" id="stage">
+    <svg id="liveBoard" viewBox="-230 -230 460 460" role="img" aria-label="Dartscheibe mit den Treffern dieser Aufnahme"></svg>
+    <div id="pad"></div>
+  </section>
+  <ol id="others"></ol>
+  <footer>
+    <button id="undo" class="second" type="button">Rückgängig</button>
+    <button id="mode" class="second" type="button"></button>
+    <button id="next" class="primary" type="button"><span id="nextText">Weiter</span><i id="nextBar"></i></button>
+  </footer>
+</main>
+
+<main id="result" class="screen" hidden>
+  <div class="win"><p id="resKicker"></p><h2 id="resName"></h2><p id="resText"></p></div>
+  <div class="scroll"><table id="resTable"></table></div>
+  <div class="go">
+    <button id="resNext" class="primary" type="button"></button>
+    <button id="resUndo" class="second" type="button">Letzten Pfeil zurücknehmen</button>
+    <button id="resNew" class="quiet" type="button">Neues Spiel</button>
+  </div>
+</main>
+
+<dialog id="fix" aria-labelledby="fixTitle">
+  <div class="fixhead"><canvas id="fixPic" width="220" height="220" hidden></canvas><div><h2 id="fixTitle"></h2><p id="fixText"></p><div id="fixAlt"></div></div></div>
+  <div id="fixPad"></div>
+  <div class="row"><button id="fixDel" class="second" type="button">Pfeil löschen</button><button id="fixClose" class="primary" type="button">Schließen</button></div>
+</dialog>
+
+<dialog id="last" aria-labelledby="lastTitle">
+  <h2 id="lastTitle"></h2>
+  <p>Pfeil antippen und berichtigen. Wer gerade dran ist, bleibt dran.</p>
+  <div id="lastSlots"></div>
+  <button id="lastClose" class="primary" type="button">Schließen</button>
+</dialog>
+
+<dialog id="ask" aria-labelledby="askTitle">
+  <h2 id="askTitle">Es läuft noch ein Spiel</h2>
+  <p id="askText"></p>
+  <button id="askKeep" class="primary" type="button">Dieses Spiel fortsetzen</button>
+  <button id="askNew" class="second" type="button">Neues Spiel, altes verwerfen</button>
+  <button id="askClose" class="quiet" type="button">Abbrechen</button>
+</dialog>
+
+<dialog id="menu" aria-labelledby="menuTitle">
+  <h2 id="menuTitle">Spiel</h2>
+  <label>Ansage</label><div class="seg" id="segVoice2" role="radiogroup" aria-label="Ansage"></div>
+  <button id="menuLast" class="second" type="button">Letzte Aufnahme berichtigen</button>
+  <button id="menuCam" class="second" type="button">Kamera ausrichten</button>
+  <button id="menuFull" class="second" type="button">Vollbild</button>
+  <button id="menuAbout" class="second" type="button">So klappt die Kamera</button>
+  <button id="menuQuit" class="second" type="button">Zum Start, Spiel bleibt gespeichert</button>
+  <button id="menuClose" class="primary" type="button">Weiterspielen</button>
+</dialog>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" tabindex="-1" autofocus>So klappt die Kamera</h2>
+  <ul>
+    <li class="inclaude" hidden>Im Browser öffnen, also Safari oder Chrome. In der Claude-App selbst ist die Kamera gesperrt.</li>
+    <li>Schräg auf die Scheibe schauen lassen, etwa 30 bis 50 Grad neben der Wurflinie. Genau von vorn verdecken die Flights die Spitzen.</li>
+    <li>Handy fest aufstellen, Scheibe gleichmäßig beleuchten, ganze Scheibe samt Zahlenring im Bild.</li>
+    <li>Einzeln werfen und kurz warten, bis der Pfeil angesagt ist. Nach dem Ziehen der Pfeile ist der Nächste dran.</li>
+    <li>Falsch erkannt? Pfeil antippen und berichtigen. Ist schon der Nächste dran: auf den Spieler unten tippen.</li>
+    <li>Mit der Frontkamera startet das Spiel von selbst, sobald das Gitter fünf Sekunden ruhig auf der leeren Scheibe liegt.</li>
+    <li>Mit der Rückkamera siehst du den Punktestand beim Werfen, mit der Frontkamera hörst du ihn. Umschalten oben rechts im Kamerabild.</li>
+  </ul>
+  <h2>Datenschutz</h2>
+  <p>Die Kamerabilder bleiben auf dem Gerät. Sie werden weder gespeichert noch übertragen. Namen und Spielstand liegen nur in diesem Browser.</p>
+  <h2>Lizenzen</h2>
+  <p>Diese App steht unter der AGPL-3.0. Der Quelltext ist offen: index.html und der Ordner js dieser Seite. <span id="licence"></span></p>
+  <button id="aboutClose" class="primary" type="button">Schließen</button>
+</dialog>
+
+<script src="js/board.js"></script>
+<script src="js/game.js"></script>
+<script src="js/tracker.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/warp.js"></script>
+<script src="js/vision.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
