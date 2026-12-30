@@ -11,13 +11,13 @@
   class Tracker {
     constructor(o) { this.o = Object.assign({ same: 12, sure: 0.75, min: 0.25, second: 0.6, clear: 0.6, back: 0.15, pullLooks: 2, pullLooksOne: 3 }, o); this.reset(); }
     /* A new visit starts on an empty board. */
-    reset() { this.absorb = false; this.known = []; this.maybe = []; this.empty = 0; this.waitEmpty = false; }
+    reset() { this.old = []; this.absorb = false; this.known = []; this.maybe = []; this.empty = 0; this.waitEmpty = false; }
     /* The visit was closed by hand while darts are still in the board: ignore everything until it is empty. */
     awaitPull() { this.maybe = []; this.empty = 0; this.waitEmpty = true; }
     /* The change of player was undone: the darts in the board belong to the running visit again. */
     reopen() { this.waitEmpty = false; this.empty = 0; }
     /* The last look became the picture to compare with: darts known so far cannot show up as new any more. */
-    accepted() { for (const k of this.known) k.fresh = false; }
+    accepted(look) { for (const k of this.known) k.fresh = false; if (look && look.single) this.old = [...this.old, ...look.single].slice(-40); }
     /* A dart was typed in while the camera watches: whatever is new in the next picture is that dart, not another one. */
     adopt() { this.absorb = 'all'; } // scoring goes on after a break: darts already in the board are not new
     typed(spot) { this.maybe = []; if (this.absorb !== 'all') this.absorb = [...(this.absorb || []), spot || {}]; }
@@ -31,13 +31,17 @@
         if (s) S.splice(S.indexOf(s), 1);
       }
       for (let i = S.length; i--;) if (this.known.some(k => dist(k, S[i]) < 3.5)) S.splice(i, 1);
+      // Dark flights and shadows look like tips to the single-picture network. On its own it is only believed about a spot where it
+      // saw nothing before this throw, and only if the comparison does not point somewhere else.
+      const hint = look.tips.filter(t => t.p >= 0.15);
+      const alone = S.filter(s => !this.old.some(k => dist(k, s) < 12) && (!hint.length || hint.some(t => dist(t, s) < 14)));
       const all = [];
       for (const t of look.tips.filter(t => t.p >= o.min).sort((a, b) => b.p - a.p)) {
         if (all.length && (t.p < o.second || all.some(q => dist(q.from, t) < 9))) continue; // a second peak beside the first is the same dart
         const s = S.filter(q => dist(q, t) < 9).sort((a, b) => dist(a, t) - dist(b, t))[0];
         all.push(s ? { x: (t.x + s.x) / 2, y: (t.y + s.y) / 2, p: Math.max(t.p, o.sure), from: t } : { x: t.x, y: t.y, p: t.p, from: t });
       }
-      S.sort((a, b) => b.p - a.p); // two tips close together are one dart seen twice, also beside a known dart as long as the count did not grow
+      S.length = 0; S.push(...alone.sort((a, b) => b.p - a.p)); // two tips close together are one dart seen twice, also beside a known dart as long as the count did not grow
       return all.length || !S.length || S[0].p < 0.6 || (!more && this.known.some(k => dist(k, S[0]) < 14)) || S.some(s => dist(s, S[0]) > 16) ? all : [{ x: S[0].x, y: S[0].y, p: 0.5 }];
     }
     /* look: {covered, tips:[{x,y,p}] new tips against the last accepted image, seen: number of darts in the

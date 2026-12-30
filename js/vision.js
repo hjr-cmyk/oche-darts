@@ -120,7 +120,7 @@
     if (out) Vision.on.pulled(out.closed);
     const pending = tracker.maybe.length > 0 || (r.seen === 0 && (tracker.known.length > 0 || tracker.waitEmpty)); // once "pulled" is out, the empty board is the new reference
     // Keep comparing with the old picture while something is undecided.
-    if (!pending) { tracker.accepted(); worker.postMessage({ type: 'accept', empty: r.seen === 0 }); }
+    if (!pending) { tracker.accepted(r); worker.postMessage({ type: 'accept', empty: r.seen === 0 }); }
     again = pending || took;
     state(tracker.waitEmpty ? 'pull' : 'ok');
   }

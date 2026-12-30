@@ -283,6 +283,8 @@ function peaks(map, n, min, apart) {
   return keep;
 }
 const changed = (a, b) => { let n = 0, k = 0; for (let i = 1; i < a.length; i += 21, k++) if (Math.abs(a[i] - b[i]) > 0.16) n++; return n / k; };
+/* How different two pictures are, without counting noise. */
+const apart = (a, b) => { let s = 0; for (let i = 1; i < a.length; i += 6) { const d = Math.abs(a[i] - b[i]) - 0.07; if (d > 0) s += d; } return s; };
 /* Start of scoring with a confirmed pose. */
 async function begin(m) {
   pose = m.h; ref = empty = last = ahead = null; checked = 0;
@@ -322,7 +324,11 @@ async function look(m) {
     // or when no picture of the empty board exists to tell whether the darts are still there.
     if (!sure && ((m.occupied && !empty) || res.tips.some(q => q.p >= 0.25 && Board.nearestWire(q.x, q.y).mm < 5))) { const d = await uprightPass(frame, h); if (d) { res.single = single = tipsOnBoard(d.tips); res.seen = single.length; } }
     // Neither the big network nor the comparison with the empty board sees a dart: the board is empty.
-    if (m.occupied && empty && !single.length) { res.seen = (await added(last, empty, 0.3)).length; if (!res.seen) res.tips = []; }
+    if (m.occupied && empty && !single.length) {
+      res.seen = (await added(last, empty, 0.3)).length;
+      if (!res.seen && apart(last, ref) < apart(last, empty) && !(await added(ref, last, 0.15)).length) res.seen = 1; // still closer to the picture with darts and nothing has vanished: a faint dart, nobody has pulled
+      if (!res.seen) res.tips = [];
+    }
     else if (hit) res.seen = Math.max(1, res.seen);
     if (m.occupied && hit && res.seen) for (const g of res.back = await added(ref, last, 0.1)) { // a dart left its place: pushed aside by the new one, or pulled
       if (g.p < 0.4) continue;
